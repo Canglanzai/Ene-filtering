@@ -1,0 +1,43 @@
+# Plot Catalog（Hex_GlcNAc2）
+
+## 一次性运行脚本（run_iterative_batch.sh）
+
+- `--post-analyze {0|1}`：批量调优后是否自动调用 `collect_iter_metrics.py` + `analyze_iter_trends.py`（默认 `1`）。
+- `--per-receptor-plots {0|1}`：post-analyze 为 1 时，是否额外输出每个受体的趋势图（默认 `0`）。
+  - 输出文件：`<round>_<receptor>_dist.png`、`<round>_<receptor>_angle_energy.png`。
+- `--global-plots LIST`：逗号分隔的总体图表关键字，默认 `hist_kde,violin,ecdf,ridgeline`。
+  - `hist_kde` → `<round>_total_score_hist_kde.png`（总分直方图 + KDE）。
+  - `violin` → `<round>_total_score_violin.png`（按 attempt 的总分小提琴图）。
+  - `ecdf` → `<round>_total_score_ecdf.png`（累计分布曲线）。
+  - `ridgeline` → `<round>_total_score_ridgeline.png`（按 attempt 叠加的密度图）。
+  - 若只想输出部分图表，可传入子集，例如 `--global-plots hist_kde,ecdf`；若不生成总体图表，传 `--global-plots none`。
+- `--series-limit N`：控制总体图中展示的 attempt 数量（默认 0 表示全部，不做截断）。
+
+## 循环运行脚本（run_until_score.py）
+
+- `--target-score`：达到的总分阈值（默认 100 分制下 16.0）。
+- `--target-count`：每次迭代结束后，`total_score ≥ target-score` 的姿势数量达到多少才停止（默认 1）。
+- 其它参数将透传给 `run_iterative_batch.sh`，包括 `--post-analyze`、`--per-receptor-plots`、`--global-plots`。
+- 示例：直到出现 10 个 100 分姿势，同时只输出直方+ECDF：
+
+  ```bash
+  python3 tools/run_until_score.py \
+    --round round_iter80 \
+    --list-file receptor/List_Hex_GlcNAc2.txt \
+    --runs 5 \
+    --nrun 12 \
+    --max-attempts 50 \
+    --target-score 100 \
+    --target-count 10 \
+    --global-plots hist_kde,ecdf \
+    --per-receptor-plots 0 \
+    --post-analyze 1
+  ```
+
+## 绘图细节（analyze_iter_trends.py）
+
+- `--per-receptor-plots`：额外输出每个受体的距离/角度/能量趋势图。
+- `--global-plots LIST`：控制输出哪些总体分布图，支持 `hist_kde`、`violin`、`ecdf`、`ridgeline` 或 `none`。
+- `--series-limit N`：总体分布图最多展示的 attempt 数量，`0` 表示不限制（默认 0，等同使用全部 attempt）。
+
+> 说明：自 2025-12-11 起，所有 `*_score` 统一乘以 6.25，单项满分 25，总分 100。

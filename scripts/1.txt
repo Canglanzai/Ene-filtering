@@ -1,0 +1,12 @@
+  cd ~/Ene-filtering
+  mkdir -p results/all
+
+  for env in scripts/sites_bootstrap/*.env; do
+    name=$(basename "$env" .env)
+    echo "=== 正在处理 $name ==="
+    bash scripts/run_glcnac2_for_receptor.sh "$env"
+    python3 tools/filter_glcnac2.py \
+      --env "$env" \
+      --indir "results/${name}/round1/first_dock" \
+      --out "results/${name}/round1/first_dock_metrics.csv"
+  done

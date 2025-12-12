@@ -1,0 +1,392 @@
+#!/usr/bin/env python3
+"""
+Skeleton scorer for Hex–GlcNAc2 docking poses.
+
+与旧仓根目录 scripts/tools 中的同名文件一致，便于在 ~/Ene-filtering 工作目录
+直接调用。compute_metrics() 仍需依据《Hex分子对接流程 v1.pdf》补充具体逻辑。
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import math
+import os
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, Iterable, List, Sequence
+
+
+@dataclass
+class Atom:
+    idx: int
+    name: str
+    resn: str
+    chain: str
+    resi: str
+    x: float
+    y: float
+    z: float
+
+
+def load_env(env_path: Path) -> Dict[str, str]:
+    result: Dict[str, str] = {}
+    with env_path.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("export "):
+                line = line[len("export ") :]
+            if "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            result[key.strip()] = value.strip().strip('"').strip("'")
+    return result
+
+
+def load_pdbqt(path: Path) -> List[Atom]:
+    atoms: List[Atom] = []
+    with path.open("r", encoding="utf-8", errors="ignore") as fh:
+        idx = 0
+        for line in fh:
+            if not line.startswith(("ATOM", "HETATM")):
+                continue
+            name = line[12:16].strip()
+            resn = line[17:21].strip()
+            chain = line[21:22]
+            resi = line[22:26].strip()
+            try:
+                x = float(line[30:38])
+                y = float(line[38:46])
+                z = float(line[46:54])
+            except ValueError:
+                continue
+            atoms.append(Atom(idx=idx, name=name, resn=resn, chain=chain, resi=resi, x=x, y=y, z=z))
+            idx += 1
+    return atoms
+
+
+def distance(a: Atom, b: Atom) -> float:
+    return math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2)
+
+
+def angle(a: Atom, b: Atom, c: Atom) -> float:
+    v1 = (a.x - b.x, a.y - b.y, a.z - b.z)
+    v2 = (c.x - b.x, c.y - b.y, c.z - b.z)
+    n1 = math.sqrt(sum(v * v for v in v1))
+    n2 = math.sqrt(sum(v * v for v in v2))
+    if n1 == 0 or n2 == 0:
+        return float("nan")
+    dot = max(-1.0, min(1.0, sum(v1[i] * v2[i] for i in range(3)) / (n1 * n2)))
+    return math.degrees(math.acos(dot))
+
+
+DEFAULT_LIGAND_INDICES = {
+    "LIG_C1_INDEX": 7,
+    "LIG_O_LEAV_INDEX": 13,
+    "LIG_GAL_O3_INDEX": 20,
+    "LIG_N_POS_INDEX": 6,
+}
+
+DISTANCE_WINDOWS = {
+    "d1": (2.6, 3.2, 2.3, 3.5),  # Glu···O3
+    "d2": (3.0, 3.6, 2.6, 4.2),  # Asp···N+
+    "d3": (2.7, 3.1, 2.4, 3.5),  # Gal O3···C1
+}
+
+DEFAULT_WEIGHTS = {
+    "W1": 1.0,
+    "W2": 1.0,
+    "W3": 1.5,
+    "W4": 1.5,
+    "W5": 0.5,
+    "W6": 1.0,
+}
+
+HBOND_CUTOFF = 3.5
+CLASH_CUTOFF = 2.0
+
+
+def _get_ligand_atom(ligand_atoms: Sequence[Atom], serial: int) -> Atom:
+    idx = serial - 1
+    if idx < 0 or idx >= len(ligand_atoms):
+        raise ValueError(f"ligand index {serial} 超出范围 (1-{len(ligand_atoms)})")
+    return ligand_atoms[idx]
+
+
+def _collect_residue_atoms(
+    receptor_atoms: Sequence[Atom],
+    chain: str,
+    resi: str,
+    candidates: Sequence[str] | None = None,
+) -> List[Atom]:
+    if not chain or not resi:
+        return []
+    res_atoms = [
+        atom for atom in receptor_atoms if atom.chain == chain and atom.resi == resi
+    ]
+    if candidates:
+        filtered = [atom for atom in res_atoms if atom.name in candidates]
+        if filtered:
+            return filtered
+    return res_atoms
+
+
+def _window_score(dist: float, ideal_low: float, ideal_high: float, tol_low: float, tol_high: float) -> float:
+    if math.isnan(dist):
+        return 0.0
+    if dist < tol_low or dist > tol_high:
+        return 0.0
+    if ideal_low <= dist <= ideal_high:
+        return 1.0
+    if dist < ideal_low:
+        if ideal_low == tol_low:
+            return 0.0
+        return (dist - tol_low) / (ideal_low - tol_low)
+    if ideal_high == tol_high:
+        return 0.0
+    return (tol_high - dist) / (tol_high - ideal_high)
+
+
+def _angle_score(deg: float) -> float:
+    if math.isnan(deg):
+        return 0.0
+    if 170 <= deg <= 180:
+        return 1.0
+    if 150 <= deg < 170:
+        return 0.8
+    if 130 <= deg < 150:
+        return 0.5
+    return 0.0
+
+
+def _hb_score(count: int) -> float:
+    if count >= 5:
+        return 1.0
+    if count >= 3:
+        return 0.8
+    if count >= 1:
+        return 0.5
+    return 0.0
+
+
+def _clash_penalty(count: int) -> float:
+    if count == 0:
+        return 0.0
+    if count <= 3:
+        return 0.5
+    if count <= 6:
+        return 1.0
+    return 2.0
+
+
+def compute_metrics(
+    receptor_atoms: Sequence[Atom],
+    ligand_atoms: Sequence[Atom],
+    env: Dict[str, str],
+) -> Dict[str, float]:
+    lig_indices: Dict[str, int] = {}
+    for key, default_val in DEFAULT_LIGAND_INDICES.items():
+        val = env.get(key, default_val)
+        try:
+            lig_indices[key] = int(val)
+        except ValueError as exc:
+            raise ValueError(f"{key} 必须为整数，当前值 {val}") from exc
+
+    try:
+        lig_c1 = _get_ligand_atom(ligand_atoms, lig_indices["LIG_C1_INDEX"])
+        lig_o_leav = _get_ligand_atom(ligand_atoms, lig_indices["LIG_O_LEAV_INDEX"])
+        lig_gal_o3 = _get_ligand_atom(ligand_atoms, lig_indices["LIG_GAL_O3_INDEX"])
+        lig_n_pos = _get_ligand_atom(ligand_atoms, lig_indices["LIG_N_POS_INDEX"])
+    except ValueError as exc:
+        raise SystemExit(f"[ERR] {exc}") from exc
+
+    cat_chain = env.get("CAT_CHAIN", "")
+    cat_resi = env.get("CAT_GLU_RESI", "")
+    asp_chain = env.get("ASP_CHAIN") or env.get("HB_CHAIN", "")
+    asp_resi = env.get("ASP_RESI") or env.get("HB_RES_RESI", "")
+
+    cat_atoms = _collect_residue_atoms(
+        receptor_atoms, cat_chain, cat_resi, candidates=("OE1", "OE2", "OD1", "OD2", "O")
+    )
+    asp_atoms = _collect_residue_atoms(
+        receptor_atoms, asp_chain, asp_resi, candidates=("OE1", "OE2", "OD1", "OD2", "O")
+    )
+    asp_chain_used = asp_chain
+    asp_resi_used = asp_resi
+
+    if not asp_atoms:
+        candidates: Dict[tuple[str, str], List[Atom]] = {}
+        for atom in receptor_atoms:
+            if atom.resn != "ASP":
+                continue
+            if asp_chain and atom.chain != asp_chain:
+                continue
+            if atom.name in {"OD1", "OD2", "OE1", "OE2"}:
+                candidates.setdefault((atom.chain, atom.resi), []).append(atom)
+        best_key: tuple[str, str] | None = None
+        best_atoms: List[Atom] = []
+        best_dist = float("inf")
+        for key, atoms in candidates.items():
+            min_dist = min(distance(lig_n_pos, atom) for atom in atoms)
+            if min_dist < best_dist:
+                best_dist = min_dist
+                best_key = key
+                best_atoms = atoms
+        if best_key:
+            asp_chain_used, asp_resi_used = best_key
+            asp_atoms = best_atoms
+
+    d1 = (
+        min(distance(lig_gal_o3, atom) for atom in cat_atoms)
+        if cat_atoms
+        else float("nan")
+    )
+    d2 = (
+        min(distance(lig_n_pos, atom) for atom in asp_atoms)
+        if asp_atoms
+        else float("nan")
+    )
+    d3 = distance(lig_gal_o3, lig_c1)
+    ang = angle(lig_gal_o3, lig_c1, lig_o_leav)
+
+    d1_score = _window_score(d1, *DISTANCE_WINDOWS["d1"])
+    d2_score = _window_score(d2, *DISTANCE_WINDOWS["d2"])
+    d3_score = _window_score(d3, *DISTANCE_WINDOWS["d3"])
+    ang_score = _angle_score(ang)
+
+    receptor_heavy = [atom for atom in receptor_atoms if not atom.name.startswith("H")]
+    ligand_heavy = [atom for atom in ligand_atoms if not atom.name.startswith("H")]
+    receptor_hbond = [
+        atom for atom in receptor_heavy if atom.name[:1] in {"O", "N"}
+    ]
+    ligand_hbond = [atom for atom in ligand_heavy if atom.name[:1] in {"O", "N"}]
+
+    hb_pairs = 0
+    for latom in ligand_hbond:
+        for ratom in receptor_hbond:
+            if distance(latom, ratom) <= HBOND_CUTOFF:
+                hb_pairs += 1
+
+    clash_pairs = 0
+    for latom in ligand_heavy:
+        for ratom in receptor_heavy:
+            if distance(latom, ratom) <= CLASH_CUTOFF:
+                clash_pairs += 1
+
+    hb_val = _hb_score(hb_pairs)
+    clash_val = _clash_penalty(clash_pairs)
+
+    weights: Dict[str, float] = {}
+    for key, default_val in DEFAULT_WEIGHTS.items():
+        weights[key] = float(env.get(key, default_val))
+
+    score = (
+        weights["W1"] * d1_score
+        + weights["W2"] * d2_score
+        + weights["W3"] * d3_score
+        + weights["W4"] * ang_score
+        + weights["W5"] * hb_val
+        - weights["W6"] * clash_val
+    )
+
+    return {
+        "d1": d1,
+        "d2": d2,
+        "d3": d3,
+        "angle": ang,
+        "hb_count": hb_pairs,
+        "hb_score": hb_val,
+        "clash_count": clash_pairs,
+        "clash_penalty": clash_val,
+        "asp_resi": f"{asp_chain_used}{asp_resi_used}" if asp_resi_used else "",
+        "score": score,
+    }
+
+
+CSV_FIELDS = [
+    "id",
+    "pose",
+    "d1",
+    "d2",
+    "d3",
+    "angle",
+    "hb_count",
+    "hb_score",
+    "clash_count",
+    "clash_penalty",
+    "asp_resi",
+    "score",
+]
+
+
+def write_rows(rows: Iterable[Dict[str, object]], out_path: Path, append: bool = False) -> None:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    mode = "a" if append and out_path.exists() else "w"
+    with out_path.open(mode, newline="", encoding="utf-8") as csvfile:
+        writer = csv.DictWriter(csvfile, fieldnames=CSV_FIELDS)
+        if mode == "w":
+            writer.writeheader()
+        for row in rows:
+            writer.writerow(row)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Score GlcNAc2 docking poses.")
+    parser.add_argument("--env", required=True)
+    parser.add_argument("--indir", required=True)
+    parser.add_argument("--out")
+    parser.add_argument("--append")
+    args = parser.parse_args()
+
+    if args.out and args.append:
+        raise SystemExit("不能同时指定 --out 与 --append")
+
+    env_path = Path(args.env).expanduser()
+    lig_dir = Path(args.indir).expanduser()
+    if not env_path.is_file():
+        raise SystemExit(f"[ERR] env 文件不存在: {env_path}")
+    if not lig_dir.is_dir():
+        raise SystemExit(f"[ERR] 对接目录不存在: {lig_dir}")
+
+    env_vars = load_env(env_path)
+    rec_path = Path(env_vars.get("REC", "")).expanduser()
+    if not rec_path.is_file() and "ene_filtering" in str(rec_path):
+        alt = Path(str(rec_path).replace("ene_filtering", "Ene-filtering"))
+        if alt.is_file():
+            rec_path = alt
+    if not rec_path.is_file():
+        raise SystemExit(f"[ERR] 受体文件不存在 (REC): {rec_path}")
+
+    receptor_atoms = load_pdbqt(rec_path)
+    pose_files = sorted(lig_dir.glob("*.pdbqt"))
+    if not pose_files:
+        raise SystemExit(f"[WARN] 未在 {lig_dir} 找到 .pdbqt 文件")
+
+    rows = []
+    for pose_file in pose_files:
+        ligand_atoms = load_pdbqt(pose_file)
+        metrics = compute_metrics(receptor_atoms, ligand_atoms, env_vars)
+        rows.append(
+            {
+                "id": env_vars.get("RECEPTOR_NAME") or rec_path.stem,
+                "pose": pose_file.name,
+                **metrics,
+            }
+        )
+
+    if args.append:
+        write_rows(rows, Path(args.append).expanduser(), append=True)
+    elif args.out:
+        write_rows(rows, Path(args.out).expanduser(), append=False)
+    else:
+        writer = csv.DictWriter(os.sys.stdout, fieldnames=CSV_FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+if __name__ == "__main__":
+    main()
+

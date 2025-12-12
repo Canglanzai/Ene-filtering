@@ -1,0 +1,3 @@
+  cd ~/Ene-filtering
+  chmod +x scripts/run_round1_until_hit.sh   # 首次需要
+  TARGET_HITS=10 ./scripts/run_round1_until_hit.sh

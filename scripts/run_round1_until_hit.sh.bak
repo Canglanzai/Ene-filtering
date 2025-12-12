@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 自动循环 round1 对接 + 评分 + 汇总筛选
+# 用法： ./scripts/run_round1_until_hit.sh [MAX_ATTEMPTS]
+# 若 MAX_ATTEMPTS 未提供，则直到筛选出至少 1 条候选才停止
+
+ROOT="$HOME/Ene-filtering"
+ROUND="round1"
+ATTEMPT=1
+MAX_ATTEMPTS=${1:-0}
+
+while true; do
+  echo "========== Round ${ROUND} Attempt ${ATTEMPT} =========="
+
+  for env in "$ROOT"/scripts/sites_bootstrap/*.env; do
+    name=$(basename "$env" .env)
+
+    bash "$ROOT/scripts/run_glcnac2_for_receptor.sh" "$env"
+
+    python3 "$ROOT/tools/filter_glcnac2.py" \
+      --env "$env" \
+      --indir "$ROOT/results/${name}/${ROUND}/first_dock" \
+      --out "$ROOT/results/${name}/${ROUND}/first_dock_metrics.csv"
+  done
+
+  python_output=$(ROOT_DIR="$ROOT" CURRENT_ATTEMPT="$ATTEMPT" ROUND_NAME="$ROUND" python3 - <<'PY'
+from pathlib import Path
+import csv
+import pandas as pd
+import os
+
+root = Path(os.environ["ROOT_DIR"])
+attempt = int(os.environ["CURRENT_ATTEMPT"])
+round_name = os.environ["ROUND_NAME"]
+
+csv_paths = sorted(root.glob(f"results/*/{round_name}/first_dock_metrics.csv"))
+
+out_all = root / "results" / "all" / f"{round_name}_iter{attempt}_metrics_all.csv"
+out_all.parent.mkdir(parents=True, exist_ok=True)
+
+header = None
+rows = []
+for path in csv_paths:
+    with path.open() as fh:
+        reader = csv.DictReader(fh)
+        if header is None:
+            header = reader.fieldnames
+        rows.extend(reader)
+
+with out_all.open("w", newline="", encoding="utf-8") as fh:
+    writer = csv.DictWriter(fh, fieldnames=header)
+    writer.writeheader()
+    writer.writerows(rows)
+
+df = pd.DataFrame(rows)
+for col in ["d1", "d2", "d3", "angle", "hb_score", "clash_penalty", "score"]:
+    df[col] = pd.to_numeric(df[col], errors="coerce")
+
+filtered = df[
+    df["d1"].between(2.3, 3.5) &
+    df["d2"].between(2.6, 4.2) &
+    df["d3"].between(2.4, 3.5) &
+    (df["angle"] >= 150) &
+    (df["clash_penalty"] <= 0.5) &
+    (df["hb_score"] >= 0.8)
+].sort_values("score", ascending=False)
+
+out_filtered = root / "results" / "all" / f"{round_name}_iter{attempt}_metrics_filtered.csv"
+filtered.to_csv(out_filtered, index=False)
+
+print(f"合并 {len(rows)} 条 -> {out_all}")
+print(f"筛选后 {len(filtered)} 条 -> {out_filtered}")
+print(len(filtered))
+PY)
+
+  echo "$python_output"
+  hits=$(echo "$python_output" | tail -n1)
+  hits=${hits:-0}
+
+  if [ "$hits" -ge 1 ]; then
+    echo ">>> 本轮筛选获得 ${hits} 条候选，流程结束。"
+    break
+  fi
+
+  if [ "$MAX_ATTEMPTS" -gt 0 ] && [ "$ATTEMPT" -ge "$MAX_ATTEMPTS" ]; then
+    echo ">>> 已达到最大循环次数 ${MAX_ATTEMPTS}，流程结束。"
+    break
+  fi
+
+  ATTEMPT=$((ATTEMPT + 1))
+  echo ">>> 本轮无候选，准备进入下一轮 Attempt ${ATTEMPT} ..."
+done
+
