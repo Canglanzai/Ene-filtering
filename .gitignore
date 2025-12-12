@@ -1,31 +1,50 @@
-   # 运行输出与临时内容
-   results/
-   reference_poses/
-   work_env/
-   tmp/
-   short_cycle/
-   colabfold_outputs/
-   CataPro/
-   relavdep/
-   src/
-   test/
-   test.zip
+# 运行输出与临时内容
+results/
+reference_poses/
+work_env/
+tmp/
+short_cycle/
+colabfold_outputs/
+CataPro/
+relavdep/
+src/
+test/
+test.zip
 
-   # ligand poses
-   ligand/
+# ligand poses
+ligand/
 
-   # 对接生成的文件
-   *.pdbqt
-   !receptor/*.pdbqt
-   *.dlg
-   *.xml
+# 对接生成的文件
+*.pdbqt
+!receptor/*.pdbqt
+*.dlg
+*.xml
 
-   # 日志/缓存
-   *.log
-   *.jsonl
-   *.tmp
-   *.bak
-   __pycache__/
-   *.pyc
-   .DS_Store
-   *Zone.Identifier
+# 日志/缓存
+*.log
+*.jsonl
+*.tmp
+*.bak
+__pycache__/
+*.pyc
+.DS_Store
+*Zone.Identifier
+
+# 本地文档与暂存数据
+work_record/
+data/
+*.pdf
+*.pptx
+round_iter80_summary.json
+# 本地文档与暂存数据
+work_record/
+data/
+*.pdf
+*.pptx
+round_iter80_summary.json
+# 文档与本地记录
+*.pdf
+*.pptx
+data/
+round_iter80_summary.json
+work_record/
