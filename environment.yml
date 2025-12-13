@@ -1,18 +1,11 @@
-name: ene-filtering
-channels:
-  - defaults
-  - conda-forge
-  - pyg
-  - nvidia
-  - pytorch
-dependencies:
-  - pip
-  - python=3.11.14
-  - numpy
-  - pymol-open-source
-  - pandas
-  - mafft
-  - scipy
-  - matplotlib
-  - git
-prefix: /home/canglanzai/miniconda3/envs/ene-filtering
+   name: ene-filtering
+   channels:
+     - conda-forge
+     - defaults
+   dependencies:
+     - python=3.11
+     - numpy
+     - pandas
+     - scipy
+     - matplotlib
+     - pip
