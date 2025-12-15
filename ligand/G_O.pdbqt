@@ -1,0 +1,24 @@
+REMARK  1 active torsions:
+REMARK  status: ('A' for Active; 'I' for Inactive)
+REMARK    1  A    between atoms: C_9  and  C_10 
+ROOT
+ATOM      1  C   UNL     1      -3.222  -0.721  -0.000  1.00  0.00     0.098 C 
+ATOM      2  C   UNL     1      -1.718  -0.757   0.000  1.00  0.00     0.123 A 
+ATOM      3  N   UNL     1      -1.035  -1.891   0.000  1.00  0.00    -0.333 N 
+ATOM      4  HN  UNL     1      -1.393  -2.846   0.000  1.00  0.00     0.168 HD
+ATOM      5  C   UNL     1       0.272  -1.469  -0.000  1.00  0.00     0.148 A 
+ATOM      6  C   UNL     1       0.314  -0.110  -0.000  1.00  0.00     0.225 A 
+ATOM      7  O   UNL     1      -0.947   0.382   0.000  1.00  0.00    -0.273 OA
+ATOM      8  O   UNL     1       1.330   0.729   0.000  1.00  0.00    -0.271 OA
+ATOM      9  C   UNL     1       2.594   0.131  -0.000  1.00  0.00     0.201 A 
+ATOM     10  C   UNL     1       2.799  -1.367  -0.000  1.00  0.00     0.267 A 
+ATOM     11  O   UNL     1       3.879  -1.943   0.000  1.00  0.00    -0.280 OA
+ATOM     12  C   UNL     1       1.508  -2.209   0.000  1.00  0.00     0.256 A 
+ATOM     13  O   UNL     1       1.547  -3.433  -0.000  1.00  0.00    -0.281 OA
+ENDROOT
+BRANCH   9  14
+ATOM     14  C   UNL     1       3.579   0.976  -0.000  1.00  0.00     0.041 C 
+ATOM     15  O   UNL     1       4.575   1.912   0.000  1.00  0.00    -0.318 OA
+ATOM     16  HO  UNL     1       5.296   2.531   0.000  1.00  0.00     0.229 HD
+ENDBRANCH   9  14
+TORSDOF 1

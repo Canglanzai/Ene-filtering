@@ -10,16 +10,6 @@ relavdep/
 src/
 test/
 test.zip
-
-# ligand poses
-ligand/
-
-# 对接生成的文件
-*.pdbqt
-!receptor/*.pdbqt
-*.dlg
-*.xml
-
 # 日志/缓存
 *.log
 *.jsonl

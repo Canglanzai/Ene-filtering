@@ -1,0 +1,50 @@
+REMARK  4 active torsions:
+REMARK  status: ('A' for Active; 'I' for Inactive)
+REMARK    1  A    between atoms: O_1  and  C_2 
+REMARK    2  A    between atoms: O_1  and  C_3 
+REMARK    3  A    between atoms: C_5  and  C_10 
+REMARK    4  A    between atoms: C_6  and  N_12 
+REMARK       I    between atoms: N_12  and  C_20 
+REMARK       I    between atoms: N_16  and  C_29 
+ROOT
+ATOM      1  O   UNK A   1       5.344  19.108  -8.879  0.00  0.00    -0.311 OA
+ENDROOT
+BRANCH   1   2
+ATOM      2  C   UNK A   1       6.627  18.472  -8.765  0.00  0.00    +0.252 C 
+ATOM      3  C   UNK A   1       7.439  18.223 -10.068  0.00  0.00    +0.214 C 
+ATOM      4  C   UNK A   1       8.648  19.052 -10.332  0.00  0.00    +0.152 C 
+ATOM      5  O   UNK A   1       7.154  17.343 -10.887  0.00  0.00    -0.288 OA
+ATOM      6  N   UNK A   1       9.367  19.492  -9.251  0.00  0.00    -0.181 N 
+ATOM      7  C   UNK A   1       9.106  19.176 -11.674  0.00  0.00    +0.294 C 
+ATOM      8  O   UNK A   1       8.915  19.004  -8.003  0.00  0.00    -0.248 OA
+ATOM      9  C   UNK A   0      10.625  20.050  -9.159  0.00  0.00    +0.244 C 
+ATOM     10  C   UNK A   1       7.557  19.259  -7.845  0.00  0.00    +0.285 C 
+ATOM     11  C   UNK A   0      11.452  20.439 -10.361  0.00  0.00    +0.120 C 
+ATOM     12  O   UNK A   0      11.318  20.263  -8.176  0.00  0.00    -0.271 OA
+ATOM     13  O   UNK A   1       9.504  19.277 -12.774  0.00  0.00    -0.300 OA
+BRANCH  10  14
+ATOM     14  C   UNK A   1       7.314  19.631  -6.624  0.00  0.00    +0.008 C 
+ATOM     15  O   UNK A   1       7.112  19.919  -5.304  0.00  0.00    -0.322 OA
+ATOM     16  HO  UNK A   1       6.934  20.190  -4.411  0.00  0.00    +0.229 HD
+ENDBRANCH  10  14
+ENDBRANCH   1   2
+BRANCH   1  17
+ATOM     17  C   UNK A   1       5.145  19.835 -10.057  0.00  0.00    +0.219 C 
+ATOM     18  C   UNK A   1       3.875  20.005 -10.587  0.00  0.00    +0.147 C 
+ATOM     19  C   UNK A   1       3.795  20.794 -11.952  0.00  0.00    +0.240 C 
+ATOM     20  O   UNK A   1       2.783  21.020 -12.599  0.00  0.00    -0.283 OA
+ATOM     21  C   UNK A   1       5.125  21.192 -12.470  0.00  0.00    +0.172 A 
+ATOM     22  C   UNK A   1       6.193  20.956 -11.702  0.00  0.00    +0.191 A 
+ATOM     23  O   UNK A   1       5.754  21.715 -13.467  0.00  0.00    -0.266 OA
+ATOM     24  O   UNK A   1       6.308  20.434 -10.556  0.00  0.00    -0.277 OA
+ATOM     25  C   UNK A   1       6.925  21.515 -12.807  0.00  0.00    +0.326 A 
+ATOM     26  O   UNK A   1       8.072  21.762 -13.122  0.00  0.00    -0.256 OA
+BRANCH  18  27
+ATOM     27  N   UNK A   1       2.733  19.446 -10.069  0.00  0.00    -0.320 N 
+ATOM     28  C   UNK A   1       2.315  19.563  -8.814  0.00  0.00    +0.218 C 
+ATOM     29  C   UNK A   1       0.966  18.962  -8.490  0.00  0.00    +0.117 C 
+ATOM     30  O   UNK A   1       2.792  19.965  -7.763  0.00  0.00    -0.274 OA
+ATOM     31  HN  UNK A   1       2.156  18.893 -10.703  0.00  0.00    +0.169 HD
+ENDBRANCH  18  27
+ENDBRANCH   1  17
+TORSDOF 4
