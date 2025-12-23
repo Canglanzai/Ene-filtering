@@ -230,7 +230,11 @@ EOF
   cd "$MAPDIR"
   env -u LD_PRELOAD -u DISPLAY -u WAYLAND_DISPLAY \
     LD_LIBRARY_PATH="$HOME/ADFRsuite-1.0/lib" \
-    "$HOME/ADFRsuite-1.0/bin/autogrid4" -p "$MAPSTEM.gpf" -l "$MAPSTEM.glg"
+    AUTOGRID_BIN=${AUTOGRID_BIN:-$HOME/ADFRsuite-1.0/bin/autogrid4}
+if ! [ -x "$AUTOGRID_BIN" ]; then
+  AUTOGRID_BIN="/root/ADFRsuite_x86_64Linux_1.0/bin/autogrid4"
+fi
+"$AUTOGRID_BIN" -p "$MAPSTEM.gpf" -l "$MAPSTEM.glg"
 )
 
 FLD="$FFILE" python3 <<'PY'
