@@ -105,7 +105,6 @@
     --per-receptor-plots 0 \
     --global-plots hist_kde,ecdf,violin,ridgeline
   ```
-
 - 示例 2（循环直到出现 10 个 100 分姿势，仅输出直方图+ECDF）：
 
   ```bash

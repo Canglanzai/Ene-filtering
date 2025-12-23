@@ -15,7 +15,7 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Sequence
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 
 @dataclass
@@ -28,6 +28,74 @@ class Atom:
     x: float
     y: float
     z: float
+
+
+CATALYTIC_SITES_CSV = (
+    Path(__file__).resolve().parents[1]
+    / "data"
+    / "MAFFT"
+    / "GH20_nr_rep_seq_GH20only.catalytic_sites.csv"
+)
+_CATALYTIC_CACHE: Dict[str, Tuple[Optional[str], Optional[str]]] = {}
+_CATALYTIC_CACHE_LOADED = False
+
+
+def _load_catalytic_cache() -> None:
+    global _CATALYTIC_CACHE_LOADED
+    if _CATALYTIC_CACHE_LOADED:
+        return
+    _CATALYTIC_CACHE_LOADED = True
+    if not CATALYTIC_SITES_CSV.is_file():
+        return
+    with CATALYTIC_SITES_CSV.open("r", encoding="utf-8") as fh:
+        reader = csv.DictReader(fh)
+        for row in reader:
+            identifier = (row.get("id") or "").strip()
+            if not identifier:
+                continue
+            asp_pos_raw = (row.get("Asp_position") or "").strip()
+            glu_pos_raw = (row.get("Glu_position") or "").strip()
+            asp_pos = asp_pos_raw if asp_pos_raw and asp_pos_raw != "-" else None
+            glu_pos = glu_pos_raw if glu_pos_raw and glu_pos_raw != "-" else None
+            _CATALYTIC_CACHE[identifier] = (asp_pos, glu_pos)
+
+
+def _lookup_catalytic_positions(identifier: str) -> Tuple[Optional[str], Optional[str]]:
+    if not identifier:
+        return None, None
+    _load_catalytic_cache()
+    return _CATALYTIC_CACHE.get(identifier, (None, None))
+
+
+def _apply_catalytic_defaults(env: Dict[str, str]) -> Dict[str, str]:
+    receptor_name = env.get("RECEPTOR_NAME", "").strip()
+    if not receptor_name:
+        rec_path = env.get("REC", "").strip()
+        if rec_path:
+            receptor_name = Path(rec_path).stem
+            env.setdefault("RECEPTOR_NAME", receptor_name)
+    asp_pos, glu_pos = _lookup_catalytic_positions(receptor_name)
+
+    cat_chain = env.get("CAT_CHAIN", "").strip()
+    if not cat_chain or cat_chain == "TODO":
+        cat_chain = "A"
+        env["CAT_CHAIN"] = cat_chain
+
+    hb_chain = env.get("HB_CHAIN", "").strip()
+    if not hb_chain or hb_chain == "TODO":
+        env["HB_CHAIN"] = cat_chain
+    aro_chain = env.get("ARO_CHAIN", "").strip()
+    if not aro_chain or aro_chain == "TODO":
+        env["ARO_CHAIN"] = cat_chain
+
+    hb_res = env.get("HB_RES_RESI", "").strip()
+    if asp_pos and (not hb_res or hb_res == "TODO"):
+        env["HB_RES_RESI"] = asp_pos
+    cat_res = env.get("CAT_GLU_RESI", "").strip()
+    if glu_pos and (not cat_res or cat_res == "TODO"):
+        env["CAT_GLU_RESI"] = glu_pos
+
+    return env
 
 
 def load_env(env_path: Path) -> Dict[str, str]:
@@ -43,7 +111,10 @@ def load_env(env_path: Path) -> Dict[str, str]:
                 continue
             key, value = line.split("=", 1)
             result[key.strip()] = value.strip().strip('"').strip("'")
-    return result
+    rec_path = result.get("REC")
+    if rec_path and "RECEPTOR_NAME" not in result:
+        result["RECEPTOR_NAME"] = Path(rec_path).stem
+    return _apply_catalytic_defaults(result)
 
 
 def load_pdbqt(path: Path) -> List[Atom]:

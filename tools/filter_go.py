@@ -16,7 +16,10 @@ import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Sequence, Tuple
+from typing import Iterable, List, Sequence, Tuple
+
+
+from filter_glcnac2 import load_env  # type: ignore  # pylint: disable=wrong-import-position
 
 
 @dataclass
@@ -29,22 +32,6 @@ class Atom:
     x: float
     y: float
     z: float
-
-
-def load_env(env_path: Path) -> Dict[str, str]:
-    result: Dict[str, str] = {}
-    with env_path.open("r", encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            if line.startswith("export "):
-                line = line[len("export ") :]
-            if "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            result[key.strip()] = value.strip().strip('"').strip("'")
-    return result
 
 
 def load_pdbqt(path: Path) -> List[Atom]:

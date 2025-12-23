@@ -25,6 +25,45 @@ if [ $# -lt 1 ]; then
   exit 1
 fi
 
+CATALYTIC_SITES_CSV="${CATALYTIC_SITES_CSV:-$HOME/Ene-filtering/data/MAFFT/GH20_nr_rep_seq_GH20only.catalytic_sites.csv}"
+
+autofill_site_defaults() {
+  if [ ! -f "$CATALYTIC_SITES_CSV" ]; then
+    return
+  fi
+  local rec_path="$1"
+  if [ -z "$rec_path" ]; then
+    return
+  fi
+  local receptor_basename
+  receptor_basename=$(basename "$rec_path" .pdbqt)
+  if [ -z "$receptor_basename" ]; then
+    return
+  fi
+  local line
+  line=$(grep -m1 "^${receptor_basename}," "$CATALYTIC_SITES_CSV" || true)
+  if [ -z "$line" ]; then
+    return
+  fi
+  local _id asp_letter asp_pos glu_letter glu_pos
+  IFS=',' read -r _id asp_letter asp_pos glu_letter glu_pos <<<"$line"
+  if [ -n "$glu_pos" ] && { [ -z "${CAT_GLU_RESI:-}" ] || [ "${CAT_GLU_RESI}" = "TODO" ]; }; then
+    export CAT_GLU_RESI="$glu_pos"
+  fi
+  if [ -n "$asp_pos" ] && { [ -z "${HB_RES_RESI:-}" ] || [ "${HB_RES_RESI}" = "TODO" ]; }; then
+    export HB_RES_RESI="$asp_pos"
+  fi
+  if [ -z "${CAT_CHAIN:-}" ] || [ "${CAT_CHAIN}" = "TODO" ]; then
+    export CAT_CHAIN="A"
+  fi
+  if [ -z "${HB_CHAIN:-}" ] || [ "${HB_CHAIN}" = "TODO" ]; then
+    export HB_CHAIN="$CAT_CHAIN"
+  fi
+  if [ -z "${ARO_CHAIN:-}" ] || [ "${ARO_CHAIN}" = "TODO" ]; then
+    export ARO_CHAIN="$CAT_CHAIN"
+  fi
+}
+
 SITE_ENV="$1"; shift || true
 if [ ! -f "$SITE_ENV" ]; then
   echo "[ERR] 位点配置不存在: $SITE_ENV" >&2
@@ -43,6 +82,7 @@ export ADGPU_BIN="${ADGPU_BIN:-$ADGPU_BIN_DEFAULT}"
 
 # shellcheck disable=SC1090
 source "$SITE_ENV"
+autofill_site_defaults "${REC:-}"
 
 for kv in "$@"; do
   export "$kv"
